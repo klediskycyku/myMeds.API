@@ -1,61 +1,132 @@
-﻿using Backend_myMeds.Data;
-using Backend_myMeds.Models;
+﻿using AutoMapper;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
+using Backend_myMeds.Data;
+using Backend_myMeds.DTOs;
+using Backend_myMeds.Models;
 
-namespace Backend_myMeds.Controllers;
-
-[ApiController]
-[Route("api/[controller]")]
-public class MedicinesController : ControllerBase
+namespace Backend_myMeds.Controllers
 {
-    private readonly AppDbContext _db;
-
-    public MedicinesController(AppDbContext db)
+    [Route("api/[controller]")]
+    [ApiController]
+    public class MedicinesController : ControllerBase
     {
-        _db = db;
-    }
+        private readonly AppDbContext _context;
+        private readonly IMapper _mapper;
 
-    [HttpGet]
-    public async Task<List<Medicine>> GetAll()
-        => await _db.Medicines.AsNoTracking().ToListAsync();
+        public MedicinesController(AppDbContext context, IMapper mapper)
+        {
+            _context = context;
+            _mapper = mapper;
+        }
 
-    [HttpGet("{id:int}")]
-    public async Task<ActionResult<Medicine>> GetById(int id)
-    {
-        var med = await _db.Medicines.FindAsync(id);
-        return med is null ? NotFound() : Ok(med);
-    }
+        // GET: api/Medicines
+        [HttpGet]
+        public async Task<ActionResult<IEnumerable<MedicineResponseDto>>> GetMedicines()
+        {
+            var medicines = await _context.Medicines
+                .OrderByDescending(m => m.CreatedAt)
+                .ToListAsync();
+            
+            return _mapper.Map<List<MedicineResponseDto>>(medicines);
+        }
 
-    [HttpPost]
-    public async Task<ActionResult<Medicine>> Create(Medicine medicine)
-    {
-        _db.Medicines.Add(medicine);
-        await _db.SaveChangesAsync();
-        return CreatedAtAction(nameof(GetById), new { id = medicine.Id }, medicine);
-    }
+        // GET: api/Medicines/5
+        [HttpGet("{id}")]
+        public async Task<ActionResult<MedicineResponseDto>> GetMedicine(int id)
+        {
+            var medicine = await _context.Medicines.FindAsync(id);
 
-    [HttpPut("{id:int}")]
-    public async Task<IActionResult> Update(int id, Medicine updated)
-    {
-        var existing = await _db.Medicines.FindAsync(id);
-        if (existing is null) return NotFound();
+            if (medicine == null)
+            {
+                return NotFound();
+            }
 
-        existing.Name = updated.Name;
-        existing.Quantity = updated.Quantity;
+            return _mapper.Map<MedicineResponseDto>(medicine);
+        }
 
-        await _db.SaveChangesAsync();
-        return NoContent();
-    }
+        // POST: api/Medicines
+        [HttpPost]
+        public async Task<ActionResult<MedicineResponseDto>> PostMedicine(CreateMedicineDto createMedicineDto)
+        {
+            var medicine = _mapper.Map<Medicine>(createMedicineDto);
+            
+            _context.Medicines.Add(medicine);
+            await _context.SaveChangesAsync();
 
-    [HttpDelete("{id:int}")]
-    public async Task<IActionResult> Delete(int id)
-    {
-        var existing = await _db.Medicines.FindAsync(id);
-        if (existing is null) return NotFound();
+            var responseDto = _mapper.Map<MedicineResponseDto>(medicine);
+            
+            return CreatedAtAction(nameof(GetMedicine), new { id = medicine.Id }, responseDto);
+        }
 
-        _db.Medicines.Remove(existing);
-        await _db.SaveChangesAsync();
-        return NoContent();
+        // PUT: api/Medicines/5
+        [HttpPut("{id}")]
+        public async Task<IActionResult> PutMedicine(int id, UpdateMedicineDto updateMedicineDto)
+        {
+            var medicine = await _context.Medicines.FindAsync(id);
+            if (medicine == null)
+            {
+                return NotFound();
+            }
+
+            _mapper.Map(updateMedicineDto, medicine);
+            medicine.UpdatedAt = DateTime.UtcNow;
+
+            try
+            {
+                await _context.SaveChangesAsync();
+            }
+            catch (DbUpdateConcurrencyException)
+            {
+                if (!MedicineExists(id))
+                {
+                    return NotFound();
+                }
+                else
+                {
+                    throw;
+                }
+            }
+
+            return NoContent();
+        }
+
+        // DELETE: api/Medicines/5
+        [HttpDelete("{id}")]
+        public async Task<IActionResult> DeleteMedicine(int id)
+        {
+            var medicine = await _context.Medicines.FindAsync(id);
+            if (medicine == null)
+            {
+                return NotFound();
+            }
+
+            _context.Medicines.Remove(medicine);
+            await _context.SaveChangesAsync();
+
+            return NoContent();
+        }
+
+        // GET: api/Medicines/search?name=asp
+        [HttpGet("search")]
+        public async Task<ActionResult<IEnumerable<MedicineResponseDto>>> SearchMedicines([FromQuery] string name)
+        {
+            if (string.IsNullOrWhiteSpace(name))
+            {
+                return BadRequest("Search term is required");
+            }
+
+            var medicines = await _context.Medicines
+                .Where(m => m.Name.ToLower().Contains(name.ToLower()))
+                .OrderBy(m => m.Name)
+                .ToListAsync();
+            
+            return _mapper.Map<List<MedicineResponseDto>>(medicines);
+        }
+
+        private bool MedicineExists(int id)
+        {
+            return _context.Medicines.Any(e => e.Id == id);
+        }
     }
 }
