@@ -1,7 +1,5 @@
 using Microsoft.EntityFrameworkCore;
 using Backend_myMeds.Data;
-using Backend_myMeds.Mapping;
-
 
 var builder = WebApplication.CreateBuilder(args);
 
@@ -9,7 +7,6 @@ var builder = WebApplication.CreateBuilder(args);
 builder.Services.AddControllers();
 builder.Services.AddEndpointsApiExplorer();
 builder.Services.AddSwaggerGen();
-// builder.Services.AddAutoMapper(typeof(Program).Assembly);
 
 // Add PostgreSQL Database
 builder.Services.AddDbContext<AppDbContext>(options =>
